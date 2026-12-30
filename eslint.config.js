@@ -16,8 +16,12 @@ export default [
       },
     },
     rules: {
-      "no-underscore-dangle": ["error", { "allow": ["_id"] }],
-      "no-console": ["warn", { "allow": ["warn", "error"] }]
+      "no-underscore-dangle": ["error", { allow: ["_id"] }],
+      "no-console": ["warn", { allow: ["warn", "error"] }],
+      // Permite parámetros sin usar si empiezan con "_" (como _next en errorHandler)
+      "@typescript-eslint/no-unused-vars": ["error", { argsIgnorePattern: "^_" }],
+      // Necesario para extender el tipo Request de Express en src/types/express/index.d.ts
+      "@typescript-eslint/no-namespace": ["error", { allowDeclarations: true }],
     },
-  }
+  },
 ];

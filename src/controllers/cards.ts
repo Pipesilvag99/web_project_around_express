@@ -1,22 +1,77 @@
 import type { Request, Response } from "express";
-import { readJsonFile } from "../utils/readJsonFile.js";
-import { SERVER_ERROR_STATUS, serverErrorMessage } from "../utils/errorMessages.js";
+import type { Types } from "mongoose";
+import Card from "../models/card.js";
 
-interface Card {
-  _id: string;
-  name: string;
-  link: string;
-  owner: unknown;
-  likes: unknown[];
-  createdAt: string;
+const cardNotFoundMessage = "No se encontró ninguna tarjeta con ese id";
+
+function createCardNotFoundError() {
+  return Object.assign(new Error(cardNotFoundMessage), { statusCode: 404 });
 }
 
-export async function getCards(req: Request, res: Response) {
-  try {
-    const cards = await readJsonFile<Card[]>("cards.json");
-    res.json(cards);
-  } catch (error) {
-    console.error(error);
-    res.status(SERVER_ERROR_STATUS).json({ message: serverErrorMessage });
+// Devuelve la tarjeta como objeto plano con el campo isLiked calculado
+// a partir del array likes y del usuario actual
+function addIsLiked(
+  card: { toObject: () => object; likes: Types.ObjectId[] },
+  userId?: string,
+) {
+  return {
+    ...card.toObject(),
+    isLiked: card.likes.some((likeId) => likeId.toString() === userId),
+  };
+}
+
+export const getCards = async (req: Request, res: Response) => {
+  const cards = await Card.find({});
+  const userId = req.user?._id;
+
+  res.send(cards.map((card) => addIsLiked(card, userId)));
+};
+
+export const createCard = async (req: Request, res: Response) => {
+  const { name, link } = req.body;
+  const userId = req.user?._id;
+
+  const card = await Card.create({ name, link, owner: userId });
+
+  res.status(201).send(addIsLiked(card, userId));
+};
+
+export const deleteCard = async (req: Request, res: Response) => {
+  const card = await Card.findByIdAndDelete(req.params.id);
+
+  if (!card) {
+    throw createCardNotFoundError();
   }
-}
+
+  res.send(addIsLiked(card, req.user?._id));
+};
+
+export const likeCard = async (req: Request, res: Response) => {
+  const userId = req.user?._id;
+  const card = await Card.findByIdAndUpdate(
+    req.params.id,
+    { $addToSet: { likes: userId } }, // agrega el _id solo si aún no está en el array
+    { new: true },
+  );
+
+  if (!card) {
+    throw createCardNotFoundError();
+  }
+
+  res.send(addIsLiked(card, userId));
+};
+
+export const dislikeCard = async (req: Request, res: Response) => {
+  const userId = req.user?._id;
+  const card = await Card.findByIdAndUpdate(
+    req.params.id,
+    { $pull: { likes: userId } }, // elimina el _id del array
+    { new: true },
+  );
+
+  if (!card) {
+    throw createCardNotFoundError();
+  }
+
+  res.send(addIsLiked(card, userId));
+};

@@ -1,30 +1,41 @@
-import express, { type NextFunction, type Request, type Response } from "express";
-import usersRouter from "./routes/users.js";
-import cardsRouter from "./routes/cards.js";
-import {
-  NOT_FOUND_STATUS,
-  SERVER_ERROR_STATUS,
-  resourceNotFoundMessage,
-  serverErrorMessage,
-} from "./utils/errorMessages.js";
+import express from "express";
+import mongoose from "mongoose";
+import router from "./routes/index.js";
+import { errorHandler, notFoundHandler } from "./middleware/error-handler.js";
 
 const PORT = 3000;
+const DATABASE_URL = "mongodb://127.0.0.1:27017/aroundb";
+
 const app = express();
 
-app.use("/users", usersRouter);
-app.use("/cards", cardsRouter);
+app.use(express.json());
 
-// Cualquier ruta que no coincida con las anteriores (incluida "/")
-app.use((req: Request, res: Response) => {
-  res.status(NOT_FOUND_STATUS).json({ message: resourceNotFoundMessage });
+// Autorización temporal: agrega un usuario fijo a cada petición.
+// Pega aquí el _id del usuario de prueba que creaste con Postman.
+app.use((req, res, next) => {
+  req.user = {
+    _id: "6b3456a44214e978fb693901",
+  };
+
+  next();
 });
 
-// Manejador central de errores: si algo falla y llega aquí, el servidor no se cae
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
-app.use((error: Error, req: Request, res: Response, next: NextFunction) => {
-  console.error(error);
-  res.status(SERVER_ERROR_STATUS).json({ message: serverErrorMessage });
-});
+app.use(router);
+
+// Cualquier ruta que no exista responde 404
+app.use(notFoundHandler);
+
+// El manejador de errores va al final, después de todas las rutas
+app.use(errorHandler);
+
+mongoose
+  .connect(DATABASE_URL)
+  .then(() => {
+    console.warn("Conectado a MongoDB");
+  })
+  .catch((error) => {
+    console.error("No se pudo conectar a MongoDB", error);
+  });
 
 app.listen(PORT, () => {
   console.warn(`Servidor ejecutándose en http://localhost:${PORT}`);

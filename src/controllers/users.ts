@@ -1,42 +1,72 @@
 import type { Request, Response } from "express";
-import { readJsonFile } from "../utils/readJsonFile.js";
-import {
-  NOT_FOUND_STATUS,
-  SERVER_ERROR_STATUS,
-  serverErrorMessage,
-  userNotFoundMessage,
-} from "../utils/errorMessages.js";
+import User from "../models/user.js";
 
-interface User {
-  _id: string;
-  name: string;
-  about: string;
-  avatar: string;
+const userNotFoundMessage = "No se encontró ningún usuario con ese id";
+
+// Opciones para actualizar: devolver el documento nuevo y aplicar las validaciones del esquema
+const updateOptions = { new: true, runValidators: true };
+
+function createUserNotFoundError() {
+  return Object.assign(new Error(userNotFoundMessage), { statusCode: 404 });
 }
 
-export async function getUsers(req: Request, res: Response) {
-  try {
-    const users = await readJsonFile<User[]>("users.json");
-    res.json(users);
-  } catch (error) {
-    console.error(error);
-    res.status(SERVER_ERROR_STATUS).json({ message: serverErrorMessage });
+export const getUsers = async (req: Request, res: Response) => {
+  const users = await User.find({});
+  res.send(users);
+};
+
+export const getUserById = async (req: Request, res: Response) => {
+  const user = await User.findById(req.params.id);
+
+  if (!user) {
+    throw createUserNotFoundError();
   }
-}
 
-export async function getUserById(req: Request<{ id: string }>, res: Response) {
-  try {
-    const users = await readJsonFile<User[]>("users.json");
-    const foundUser = users.find((user) => user._id === req.params.id);
+  res.send(user);
+};
 
-    if (!foundUser) {
-      res.status(NOT_FOUND_STATUS).json({ message: userNotFoundMessage });
-      return;
-    }
+export const getCurrentUser = async (req: Request, res: Response) => {
+  const user = await User.findById(req.user?._id);
 
-    res.json(foundUser);
-  } catch (error) {
-    console.error(error);
-    res.status(SERVER_ERROR_STATUS).json({ message: serverErrorMessage });
+  if (!user) {
+    throw createUserNotFoundError();
   }
-}
+
+  res.send(user);
+};
+
+export const createUser = async (req: Request, res: Response) => {
+  const { name, about, avatar } = req.body;
+  const user = await User.create({ name, about, avatar });
+  res.status(201).send(user);
+};
+
+export const updateProfile = async (req: Request, res: Response) => {
+  const { name, about } = req.body;
+  const user = await User.findByIdAndUpdate(
+    req.user?._id,
+    { name, about },
+    updateOptions,
+  );
+
+  if (!user) {
+    throw createUserNotFoundError();
+  }
+
+  res.send(user);
+};
+
+export const updateAvatar = async (req: Request, res: Response) => {
+  const { avatar } = req.body;
+  const user = await User.findByIdAndUpdate(
+    req.user?._id,
+    { avatar },
+    updateOptions,
+  );
+
+  if (!user) {
+    throw createUserNotFoundError();
+  }
+
+  res.send(user);
+};
